@@ -1,0 +1,14 @@
+# Build outputs and caches
+build/
+media/
+output/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.DS_Store
+*.log
+*.tmp
+assets/fonts/*.ttf
