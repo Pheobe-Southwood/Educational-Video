@@ -8,7 +8,10 @@
 
 ![关键分镜预览](assets/scenes_preview.png)
 
-> **直接观看 / 下载成片**：请前往仓库 [Releases](https://github.com/Pheobe-Southwood/Educational-Video/releases/latest) 下载已渲染的 **1080p 60fps** 成片版、纯配乐母带版、封面图与独立 SRT 字幕。
+> **直接下载 1080p 60fps 成片**：前往 [`rendered-media` 分支](https://github.com/Pheobe-Southwood/Educational-Video/tree/rendered-media) 直接下载：
+> - [成片版（旁白 + 配乐 + 字幕，26.9 MB）](https://github.com/Pheobe-Southwood/Educational-Video/raw/rendered-media/forced_response_p1_1080p60.mp4)
+> - [纯配乐母带版（无旁白 + 软字幕，26.8 MB）](https://github.com/Pheobe-Southwood/Educational-Video/raw/rendered-media/forced_response_p1_1080p60_dubbing.mp4)
+> - [1920×1080 封面图](https://github.com/Pheobe-Southwood/Educational-Video/raw/rendered-media/forced_response_p1_cover.png) · [独立 SRT 字幕](https://github.com/Pheobe-Southwood/Educational-Video/raw/rendered-media/forced_response_p1.srt)
 
 ---
 
