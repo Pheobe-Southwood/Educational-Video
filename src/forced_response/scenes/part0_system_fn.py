@@ -414,6 +414,7 @@ class S05_Ex0Pause(BaseSyncedScene):
             active.animate.put_start_and_end_on(left_anchor, left_anchor + RIGHT * 0.02),
             run_time=3.00,
             rate_func=lambda t: t,
+            raw=True,
         )
 
         self.finish_scene(fade_time=0.45)

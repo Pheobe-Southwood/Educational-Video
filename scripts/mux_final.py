@@ -48,11 +48,12 @@ def fmt_srt_time(sec: float) -> str:
 
 
 def write_ass_subtitles(srt_entries: list[tuple[int, float, float, str]], ass_path: Path) -> None:
-    """Large, super-legible editorial subtitles tuned for the Warm Cream Paper theme.
+    """Clean, box-free editorial subtitles printed directly on warm cream paper.
 
-    - Fontsize: 46px Noto Sans CJK SC (easily readable on phones & desktops!)
-    - Crisp warm espresso translucent pill (&H3A1E1B16) + warm ivory text (&H00F2F7FA)
-    - Smooth 110ms fade-in/out; exact timestamps locked to actual MP4 frame offsets.
+    - NO gray background box (BorderStyle=1, pure text + subtle cream halo!)
+    - Deep charcoal ink (#1F242B -> ASS &H002B241F) matching the math canvas
+    - Thin cream paper halo (#F5EEDB -> ASS &H00DBEEF5) keeps text crisp over lines
+    - Large 42px Noto Sans CJK SC Bold, fast 70ms crossfade locked to exact MP4 offsets
     """
     def parse_ts(sec: float) -> str:
         cs_tot = int(round(max(0.0, sec) * 100))
@@ -62,22 +63,22 @@ def write_ass_subtitles(srt_entries: list[tuple[int, float, float, str]], ass_pa
         return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
     header = """[Script Info]
-Title: 强迫响应法 P1 (米黄纸面版)
+Title: 强迫响应法 P1 (v3.0 米黄纸面 · 无底框字幕)
 ScriptType: v4.00+
 PlayResX: 1920
 PlayResY: 1080
-WrapStyle: 2
+WrapStyle: 1
 ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: CreamCap,Noto Sans CJK SC,46,&H00EDF6FA,&H00EDF6FA,&H44181C22,&H55181C22,0,0,0,0,100,100,1.2,0,3,13,0,2,90,90,34,1
+Style: CreamInk,Noto Sans CJK SC,42,&H002B241F,&H002B241F,&H00DBEEF5,&H00000000,-1,0,0,0,100,100,1.0,0,1,3.2,0,2,100,100,32,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     events = [
-        f"Dialogue: 0,{parse_ts(st)},{parse_ts(en)},CreamCap,,0,0,0,,{{\\fad(90,90)}}{txt}"
+        f"Dialogue: 0,{parse_ts(st)},{parse_ts(en)},CreamInk,,0,0,0,,{{\\fad(70,70)}}{txt}"
         for _, st, en, txt in srt_entries
     ]
     ass_path.write_text(header + "\n".join(events) + "\n", encoding="utf-8")

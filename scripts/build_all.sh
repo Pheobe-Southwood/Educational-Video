@@ -6,10 +6,11 @@ set -euo pipefail
 
 QUALITY="${1:-high}"
 WORKERS="${2:-4}"
-MIMO_VOICE="${MIMO_VOICE:-茉莉}"
+MIMO_VOICE="${MIMO_VOICE:-冰糖}"
+MIMO_TEMPO="${MIMO_TEMPO:-1.10}"
 
-echo "=== [1/3] Synthesizing MiMo-V2.5-TTS female narration (${MIMO_VOICE}) ==="
-python3 scripts/build_audio.py --provider mimo --voice "${MIMO_VOICE}"
+echo "=== [1/3] Synthesizing MiMo-V2.5-TTS lively ACG female voice (${MIMO_VOICE}, ${MIMO_TEMPO}x) ==="
+python3 scripts/build_audio.py --provider mimo --voice "${MIMO_VOICE}" --tempo "${MIMO_TEMPO}"
 
 echo "=== [2/3] Rendering warm-cream cover & all 16 Manim scenes (${QUALITY}, ${WORKERS} workers) ==="
 python3 scripts/render_video.py --quality "${QUALITY}" --workers "${WORKERS}"
