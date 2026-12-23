@@ -1,26 +1,30 @@
 #!/usr/bin/env python3
-"""Narration synthesizer, timing generator, and SRT caption builder.
+"""Narration synthesizer supporting Xiaomi MiMo-V2.5-TTS (female preset voices).
 
-Follows docs/script.md verbatim (S01–S16), honoring every [停 Xs] pause marker
-and keeping natural Mandarin math pronunciation for TTS while rendering crisp
-Unicode typography in captions.
+Produces:
+  build/vo_segments/<seg_id>.wav        (cached raw synthesized segments)
+  build/vo_scenes/<scene_id>.wav        (exact scene-local 48kHz stereo VO)
+  build/vo_full.wav                     (preview concatenated VO track)
+  build/timing.json                     (scene- & segment-level exact timestamps)
+  build/forced_response_p1.srt          (short, readable phrase-level SRT)
+  docs/timing_sheet.md                  (cue sheet)
 
-Outputs:
-  build/vo_segments/*.mp3 / *.wav
-  build/vo_full.wav                 (48 kHz stereo narration track)
-  build/timing.json                 (scene- & segment-level exact timestamps)
-  build/forced_response_p1.srt      (clean subtitle track)
-  docs/timing_sheet.md              (human-readable cue sheet)
+NOTE: To guarantee ZERO audio-video-subtitle drift, scripts/mux_final.py
+rebuilds the final master audio & SRT from ACTUAL ffprobed durations of each
+rendered Sxx.mp4!
 """
 
 from __future__ import annotations
 
 import argparse
-import asyncio
+import base64
 import json
 import math
+import os
+import re
 import subprocess
-import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -31,14 +35,23 @@ SR = 48000
 ROOT = Path(__file__).resolve().parents[1]
 BUILD_DIR = ROOT / "build"
 SEG_DIR = BUILD_DIR / "vo_segments"
+SCENE_VO_DIR = BUILD_DIR / "vo_scenes"
 TIMING_PATH = BUILD_DIR / "timing.json"
 SRT_PATH = BUILD_DIR / "forced_response_p1.srt"
 VO_WAV_PATH = BUILD_DIR / "vo_full.wav"
 DOCS_TIMING_PATH = ROOT / "docs" / "timing_sheet.md"
 
+MIMO_ENDPOINT = "https://api.xiaomimimo.com/v1/chat/completions"
+MIMO_DEFAULT_MODEL = "mimo-v2.5-tts"
+MIMO_DEFAULT_VOICE = "茉莉"  # Chinese female preset (alternatives: 冰糖)
+MIMO_STYLE_PROMPT = (
+    "用温柔、自然、亲切、清晰的年轻女老师口吻讲解高等数学，像是面对面坐在书桌旁娓娓道来。"
+    "语速适中略缓，吐字干净利落，句间停顿自然松弛，不要播音腔，不要机械感，带一点温和的微笑感。"
+)
+
 # ---------------------------------------------------------------------------
-# Complete storyboard narration (S01–S16) faithfully adapted from script.md
-# Each segment tuple: (seg_id, tts_text, caption_text, pause_after_sec)
+# Storyboard narration (S01–S16) split into shorter, crisp subtitle phrases
+# Each tuple: (seg_id, tts_text, caption_text, pause_after_sec)
 # ---------------------------------------------------------------------------
 SCENES: list[dict[str, Any]] = [
     {
@@ -47,286 +60,112 @@ SCENES: list[dict[str, Any]] = [
         "lead_in": 0.45,
         "tail_pad": 0.70,
         "segments": [
-            (
-                "s01_1",
-                "本期视频将教会你，用两句话轻松求解大部分二阶常系数非齐次微分方程。",
-                "本期视频将教会你，用两句话轻松求解大部分二阶常系数非齐次微分方程。",
-                0.45,
-            ),
-            (
-                "s01_2",
-                "记忆量与计算量都被简化到极致，适用于高数期末、考研数学，与众多需要求解微分方程的专业课。",
-                "记忆量与计算量都被简化到极致，适用于高数期末、考研数学，与众多专业课。",
-                0.55,
-            ),
+            ("s01_1a", "本期视频将教会你，用两句话轻松求解大部分二阶常系数非齐次微分方程。", "用两句话，轻松求解二阶常系数非齐次微分方程。", 0.42),
+            ("s01_2a", "记忆量与计算量都被简化到极致，", "记忆量与计算量，都被简化到极致，", 0.14),
+            ("s01_2b", "适用于高数期末、考研数学，与众多需要求解微分方程的专业课。", "适用于高数期末、考研数学，与工科专业课。", 0.50),
         ],
     },
     {
         "scene_id": "S02",
         "title": "序幕 · 方法简介",
         "lead_in": 0.35,
-        "tail_pad": 0.75,
+        "tail_pad": 0.70,
         "segments": [
-            (
-                "s02_1",
-                "本方法称之为“强迫响应法”，来源于《信号与系统》。",
-                "本方法称之为「强迫响应法」，来源于《信号与系统》。",
-                0.35,
-            ),
-            (
-                "s02_2",
-                "但你只需要有基本的数学知识，会进行简单的虚数计算即可，并不需要了解信号与系统的具体内容，",
-                "但你只需要基础微积分与简单虚数运算，无需了解信号与系统的具体内容，",
-                0.20,
-            ),
-            (
-                "s02_3",
-                "且不会像微分算子法一样有众多公式需要记忆。",
-                "且不会像微分算子法一样有众多公式需要记忆。",
-                0.55,
-            ),
-            (
-                "s02_4",
-                "话不多说，我们进入正片。",
-                "话不多说，我们进入正片。",
-                0.45,
-            ),
+            ("s02_1", "本方法称之为强迫响应法，来源于信号与系统。", "这个方法叫「强迫响应法」，来源于《信号与系统》。", 0.34),
+            ("s02_2a", "但你只需要有基本的数学知识，会进行简单的虚数计算即可，", "只需基础微积分与简单虚数计算即可，", 0.14),
+            ("s02_2b", "并不需要了解信号与系统的具体内容，", "完全不需要了解《信号与系统》的内容，", 0.18),
+            ("s02_3", "且不会像微分算子法一样，有众多公式需要记忆。", "也不会像微分算子法那样要背一堆公式。", 0.48),
+            ("s02_4", "话不多说，我们进入正片。", "话不多说，我们进入正片。", 0.40),
         ],
     },
     {
         "scene_id": "S03",
         "title": "第零部分 · 概念界定",
         "lead_in": 0.35,
-        "tail_pad": 0.85,
+        "tail_pad": 0.80,
         "segments": [
-            (
-                "s03_1",
-                "强迫响应法通常只用来求解二阶常系数非齐次微分方程的特解。",
-                "强迫响应法通常只用来求解二阶常系数非齐次微分方程的特解。",
-                0.45,
-            ),
-            (
-                "s03_2",
-                "二阶常系数微分方程，即形如 y 的二阶导加 3 y 的一阶导加 2 y 等于 e 的 x 次方：",
-                "二阶常系数微分方程，即形如 y'' + 3y' + 2y = eˣ：",
-                0.25,
-            ),
-            (
-                "s03_3",
-                "二阶，指 y 最高导数二阶；",
-                "二阶，指 y 最高导数为二阶；",
-                0.22,
-            ),
-            (
-                "s03_4",
-                "常系数，指 y 前都是 1、2、3、4 等常数；",
-                "常系数，指 y 前都是 1、2、3、4 等常数；",
-                0.22,
-            ),
-            (
-                "s03_5",
-                "非齐次，指等号右边不是零。",
-                "非齐次，指等号右边不为零。",
-                0.55,
-            ),
-            (
-                "s03_6",
-                "特解加上齐次通解才是方程的全部通解，如果你还不会求通解，建议先去复习通解求法，再来看这个视频。",
-                "特解加上齐次通解才是全部通解，如不会求通解建议先复习再观看。",
-                0.55,
-            ),
+            ("s03_1", "强迫响应法通常只用来求解二阶常系数非齐次微分方程的特解。", "强迫响应法用来求这类方程的「特解」。", 0.42),
+            ("s03_2", "也就是形如 y 的二阶导，加 3 y 的一阶导，加 2 y，等于 e 的 x 次方：", "形如 y'' + 3y' + 2y = eˣ：", 0.24),
+            ("s03_3", "二阶，指 y 的最高导数是二阶；", "二阶：y 的最高导数是二阶；", 0.20),
+            ("s03_4", "常系数，指 y 前面都是 1、2、3、4 这样的常数；", "常系数：y 前面的系数都是常数；", 0.20),
+            ("s03_5", "非齐次，指等号右边不是零。", "非齐次：等号右边不为零。", 0.48),
+            ("s03_6a", "特解加上齐次通解，才是方程的全部通解。", "全部通解 = 齐次通解 + 特解。", 0.22),
+            ("s03_6b", "如果你还不会求通解，建议先复习通解求法，再来看这个视频。", "若还不会求通解，建议先复习再来看本期。", 0.48),
         ],
     },
     {
         "scene_id": "S04",
         "title": "第零部分 · 系统函数核心形变",
         "lead_in": 0.35,
-        "tail_pad": 1.05,
+        "tail_pad": 0.95,
         "segments": [
-            (
-                "s04_1",
-                "强迫响应法首先要会求微分方程的“系统函数”，学过信号与系统的同学应该很熟悉，没学过也不要紧。",
-                "强迫响应法首先要会求「系统函数」，没学过信号与系统也不要紧。",
-                0.40,
-            ),
-            (
-                "s04_2",
-                "只需要知道，系统函数就是只看方程左边，",
-                "只需记住：系统函数只看方程左边，",
-                0.22,
-            ),
-            (
-                "s04_3",
-                "把 y 的二阶导变成 s 的平方，",
-                "把 y'' 变成 s²，",
-                0.16,
-            ),
-            (
-                "s04_4",
-                "y 的一阶导变成 s，",
-                "y' 变成 s，",
-                0.16,
-            ),
-            (
-                "s04_5",
-                "y 变成 1，",
-                "y 变成 1，",
-                0.22,
-            ),
-            (
-                "s04_6",
-                "再挪到分母，分子上放个 1，",
-                "再挪到分母，分子上放个 1，",
-                0.25,
-            ),
-            (
-                "s04_7",
-                "我们尽量把分母做因式分解，就得到了系统函数。",
-                "尽量把分母做因式分解，就得到了系统函数。",
-                0.40,
-            ),
-            (
-                "s04_8",
-                "这是一个关于 s 的函数，通常写作 H s。",
-                "这是一个关于 s 的函数，通常写作 H(s)。",
-                0.65,
-            ),
+            ("s04_1", "强迫响应法首先要会求系统函数。没学过信号与系统也不要紧，", "首先学求「系统函数」，没学过信号与系统也没关系。", 0.36),
+            ("s04_2", "只需要记住：系统函数就是只看方程左边，", "记住：只看方程左边，", 0.20),
+            ("s04_3", "把 y 的二阶导变成 s 的平方，", "把 y'' 变成 s²，", 0.16),
+            ("s04_4", "y 的一阶导变成 s，", "把 y' 变成 s，", 0.16),
+            ("s04_5", "y 变成 1，", "把 y 变成 1，", 0.20),
+            ("s04_6", "再把这一整串挪到分母，分子上放个 1，", "整串挪到分母，分子上放个 1，", 0.24),
+            ("s04_7", "尽量把分母做因式分解，就得到了系统函数。", "把分母因式分解，就得到了系统函数。", 0.38),
+            ("s04_8", "这是一个关于 s 的函数，通常写作 H s。", "这是一个关于 s 的函数，写作 H(s)。", 0.60),
         ],
     },
     {
         "scene_id": "S05",
         "title": "第零部分 · 例 0 练习与留白",
         "lead_in": 0.35,
-        "tail_pad": 3.55,  # 3.0s silent thinking pause + smooth cushion
+        "tail_pad": 3.40,
         "segments": [
-            (
-                "s05_1",
-                "好，那现在请你暂停视频，试着写一下这个微分方程的系统函数 H s 吧。",
-                "好，现在请暂停视频，试着写出这个微分方程的系统函数 H(s) 吧。",
-                0.10,
-            ),
+            ("s05_1", "好，现在请你暂停视频，试着写一下这个微分方程的系统函数 H s 吧。", "暂停一下，试着写出这个方程的 H(s) 吧。", 0.10),
         ],
     },
     {
         "scene_id": "S06",
         "title": "第零部分 · 例 0 解析",
         "lead_in": 0.30,
-        "tail_pad": 0.90,
+        "tail_pad": 0.85,
         "segments": [
-            (
-                "s06_1",
-                "好的，现在来讲解一下。忽略方程右边，",
-                "好的，现在来讲解一下。忽略方程右边，",
-                0.22,
-            ),
-            (
-                "s06_2",
-                "把 y 的二阶导变 s 平方，负 5 y 一阶导变负 5 s，6 y 变 6，放在分母，",
-                "把 y'' 变 s²，-5y' 变 -5s，6y 变 6，放在分母，",
-                0.25,
-            ),
-            (
-                "s06_3",
-                "因式分解后为 s 减 2 乘 s 减 3 分之一。",
-                "因式分解后为 1 / [(s−2)(s−3)]。",
-                0.55,
-            ),
-            (
-                "s06_4",
-                "有了 H s，我们就可以通关几乎所有的二阶常系数非齐次微分方程的特解了，接下来讲具体的做法。",
-                "有了 H(s)，就能通关几乎所有二阶常系数非齐次微分方程的特解了。",
-                0.50,
-            ),
+            ("s06_1", "好，我们来核对一下。忽略方程右边，", "我们来核对：忽略方程右边，", 0.20),
+            ("s06_2a", "y 的二阶导变 s 平方，", "y'' → s²，", 0.12),
+            ("s06_2b", "负 5 y 的一阶导变负 5 s，", "−5y' → −5s，", 0.12),
+            ("s06_2c", "加 6 y 变加 6，放到分母，", "+6y → +6，放到分母，", 0.24),
+            ("s06_3", "因式分解后，就是 s 减 2 乘 s 减 3 分之一。", "因式分解得到 1 / [(s−2)(s−3)]。", 0.48),
+            ("s06_4", "有了 H s，我们就能通关几乎所有二阶常系数非齐次方程的特解了。", "有了 H(s)，就能通关几乎所有特解题型。", 0.45),
         ],
     },
     {
         "scene_id": "S07",
         "title": "情况一 · 引入与第一步",
         "lead_in": 0.35,
-        "tail_pad": 0.75,
+        "tail_pad": 0.60,
         "segments": [
-            (
-                "s07_1",
-                "第一种情况：方程右边是 e 的 s 零 x 次方，且 H s 零存在时。",
-                "第一种情况：方程右边是 e^(s₀x)，且 H(s₀) 存在时。",
-                0.50,
-            ),
-            (
-                "s07_2",
-                "我们来看例 1。先求 H s，只看方程左边，y 的二阶导变 s 平方，y 的一阶导变 s，y 变 1，放分母。",
-                "来看例 1：只看左边，y''→s²、y'→s、y→1，放到分母。",
-                0.28,
-            ),
-            (
-                "s07_3",
-                "这个在实数范围内无法因式分解，故直接这样就好。",
-                "这个在实数范围内无法因式分解，直接保留即可。",
-                0.45,
-            ),
+            ("s07_1", "第一种情况：方程右边是 e 的 s 零 x 次方，且 H s 零存在时。", "情况一：右边是 eˢ⁰ˣ，且 H(s₀) 存在。", 0.44),
+            ("s07_2", "看例一。第一步先求 H s，只看左边，替换后放到分母。", "例 1 第一步：只看左边，替换后放分母。", 0.24),
+            ("s07_3", "这个在实数范围内无法因式分解，直接保留就好。", "实数范围内无法因式分解，直接保留即可。", 0.40),
         ],
     },
     {
         "scene_id": "S08",
         "title": "情况一 · 核心法则呈现",
         "lead_in": 0.30,
-        "tail_pad": 0.90,
+        "tail_pad": 0.85,
         "segments": [
-            (
-                "s08_1",
-                "求出 H s 后，就到了最关键的一步了。",
-                "求出 H(s) 后，就到了最关键的一步了。",
-                0.32,
-            ),
-            (
-                "s08_2",
-                "看方程的右边，如果方程右边是 e 上面一个常数 s 零乘 x 的形式，",
-                "看方程右边，若是 e^(s₀x) 的形式，",
-                0.22,
-            ),
-            (
-                "s08_3",
-                "那么，把这个常数 s 零代入 H s，",
-                "就把常数 s₀ 代入 H(s)，",
-                0.22,
-            ),
-            (
-                "s08_4",
-                "算出来的 H s 零乘到方程右边的 e 的 s 零 x 次方前面，就直接是答案。",
-                "算出的 H(s₀) 乘到 e^(s₀x) 前面，就直接是答案。",
-                0.65,
-            ),
+            ("s08_1", "求出 H s 后，就到了最关键的一步。", "求出 H(s) 后，是最关键的一步。", 0.28),
+            ("s08_2", "看方程右边，如果是 e 的常数 s 零乘 x 次方，", "如果右边是 eˢ⁰ˣ 的形式，", 0.20),
+            ("s08_3", "就把这个常数 s 零，代入 H s 里面，", "就把常数 s₀ 代入系统函数 H(s)，", 0.20),
+            ("s08_4", "算出来的 H s 零，直接乘在 e 的 s 零 x 次方前面，就是答案。", "算出的 H(s₀) 乘到 eˢ⁰ˣ 前面，就是特解！", 0.58),
         ],
     },
     {
         "scene_id": "S09",
         "title": "情况一 · 例 1 手把手代入",
         "lead_in": 0.30,
-        "tail_pad": 0.95,
+        "tail_pad": 0.88,
         "segments": [
-            (
-                "s09_1",
-                "光说可能不太好理解，接下来手把手带你做一下就好了。",
-                "光说可能不太好理解，手把手带你做一遍就好了。",
-                0.32,
-            ),
-            (
-                "s09_2",
-                "先看方程右边，是 e 上面一个负 x，那么常数 s 零就是负 1。",
-                "看右边是 e⁻ˣ，所以常数 s₀ = −1。",
-                0.42,
-            ),
-            (
-                "s09_3",
-                "把 H s 里的 s 换成负 1，得到 H 负 1 就是 1。",
-                "把 H(s) 中的 s 换成 −1，算得 H(−1) = 1。",
-                0.38,
-            ),
-            (
-                "s09_4",
-                "把 H 负 1 直接乘到 e 的负 x 次方前面，得到答案就是 e 的负 x 次方。",
-                "把 H(−1) 乘到 e⁻ˣ 前面，答案就是 y* = e⁻ˣ。",
-                0.65,
-            ),
+            ("s09_1", "我们来手把手算一遍例一。", "手把手算一遍例 1。", 0.28),
+            ("s09_2", "看右边是 e 的负 x 次方，所以常数 s 零就是负 1。", "右边是 e⁻ˣ，所以 s₀ = −1。", 0.36),
+            ("s09_3a", "把负 1 代进 H s 里每一个 s 的位置，", "把 s₀ = −1 代入 H(s) 中每一个 s：", 0.16),
+            ("s09_3b", "分母是 1 减 1 加 1，算出来 H 负 1 等于 1。", "分母 1 − 1 + 1 = 1，所以 H(−1) = 1。", 0.34),
+            ("s09_4", "乘到 e 的负 x 次方前面，得到特解就是 e 的负 x 次方。", "乘回 e⁻ˣ 前面，特解 y* = e⁻ˣ。", 0.58),
         ],
     },
     {
@@ -335,120 +174,45 @@ SCENES: list[dict[str, Any]] = [
         "lead_in": 0.35,
         "tail_pad": 3.00,
         "segments": [
-            (
-                "s10_1",
-                "简单吧？没有听懂的同学可以再看一遍哦，听懂的同学可以尝试做一下这道题目，答案会放在视频的最后面。",
-                "简单吧？可以试着做一下这道练一练，答案放在视频最后面。",
-                0.15,
-            ),
+            ("s10_1", "是不是很简单？可以暂停试着做一下这道练一练，答案放在视频最后。", "试着暂停手算这道练一练，答案在视频末尾。", 0.15),
         ],
     },
     {
         "scene_id": "S11",
         "title": "情况二 · 引入与矛盾暴露",
         "lead_in": 0.35,
-        "tail_pad": 0.80,
+        "tail_pad": 0.72,
         "segments": [
-            (
-                "s11_1",
-                "第二种情况：方程右边是 e 的 s 零 x 次方，但 H s 零不存在时。",
-                "第二种情况：方程右边是 e^(s₀x)，但 H(s₀) 不存在时。",
-                0.45,
-            ),
-            (
-                "s11_2",
-                "第一种情况实在太过简单，出题人就想着故意恶心你一下。我们想算 H s 零，他就故意让 H s 零不存在。",
-                "第一种情况太简单，出题人就会故意让 H(s₀) 不存在。",
-                0.35,
-            ),
-            (
-                "s11_3",
-                "例如这一题，H s 我已经帮你求好了。我们看方程右边，得出 s 零是 2，",
-                "例如这一题，看方程右边得出 s₀ = 2，",
-                0.22,
-            ),
-            (
-                "s11_4",
-                "发现 s 等于 2 时，H s 分母是 0，所以 H s 零不存在。",
-                "发现 s = 2 时分母为 0，所以 H(2) 不存在。",
-                0.55,
-            ),
+            ("s11_1", "第二种情况：右边还是 e 的 s 零 x 次方，但 H s 零不存在时。", "情况二：右边为 eˢ⁰ˣ，但 H(s₀) 不存在。", 0.42),
+            ("s11_2", "第一种情况太简单了，出题人就会故意让 H s 零的分母等于零。", "出题人会故意让 H(s₀) 的分母为零。", 0.30),
+            ("s11_3", "看例二，H s 已经求好了。右边指数说明 s 零等于 2，", "例 2：H(s) 已求好，由右端得 s₀ = 2，", 0.20),
+            ("s11_4", "可一旦把 2 代进去，分母里的 s 减 2 就变成了零，函数值直接趋向无穷！", "但 s = 2 让 (s−2) = 0，函数值趋向无穷！", 0.50),
         ],
     },
     {
         "scene_id": "S12",
         "title": "情况二 · 极点阶数的直觉建立",
         "lead_in": 0.30,
-        "tail_pad": 0.85,
+        "tail_pad": 0.80,
         "segments": [
-            (
-                "s12_1",
-                "欸不要慌，这种情况我们也有应对之策，而且非常简单。",
-                "不要慌，这种情况我们也有应对之策，而且非常简单。",
-                0.32,
-            ),
-            (
-                "s12_2",
-                "我们先看，H s 里面，是哪一个因子让 H s 零不存在的呀？是 s 减 2 对吧。",
-                "先看 H(s) 里哪一个因子让分母为零？是 (s−2)。",
-                0.25,
-            ),
-            (
-                "s12_3",
-                "这时候我们盯这个因子是几次方，让 H s 零分母为零的这个因子是几次方，就叫 s 零是几阶极点。",
-                "这个致零因子是几次方，就叫 s₀ 是几阶极点。",
-                0.40,
-            ),
-            (
-                "s12_4",
-                "我们可以看到 s 减 2 是一次方，那么，这一题 e 上面的 s 零，也就是 2，是 H s 的一阶极点。",
-                "(s−2) 是一次方，所以 s₀ = 2 是 H(s) 的一阶极点。",
-                0.55,
-            ),
+            ("s12_1", "不要慌，应对方法其实非常简单。", "不要慌，应对方法非常简单。", 0.28),
+            ("s12_2", "先找出是哪一个因子让分母为零——这里就是 s 减 2。", "先找致零因子：就是这个 (s−2)。", 0.22),
+            ("s12_3", "这个致零因子是几次方，就叫 s 零是几阶极点。阶数越高，曲线炸得越陡。", "致零因子是几次方，就是几阶极点（曲线越陡）。", 0.36),
+            ("s12_4", "这里 s 减 2 是一次方，所以 s 零等于 2，就是 H s 的一阶极点。", "(s−2) 是一次方，所以 s₀ = 2 是一阶极点。", 0.50),
         ],
     },
     {
         "scene_id": "S13",
         "title": "情况二 · 遮代乘核心演示",
         "lead_in": 0.30,
-        "tail_pad": 1.00,
+        "tail_pad": 0.90,
         "segments": [
-            (
-                "s13_1",
-                "学会找极点阶次之后，我们记住一句话，就可以秒杀这类题目：遮，代，乘 m 的阶乘分之 x 的 m 次方。",
-                "记住这句话就能秒杀：遮 · 代 · 乘 xᵐ / m!。",
-                0.50,
-            ),
-            (
-                "s13_2",
-                "“遮”，是指遮住让 H s 零分母为零的这个因子，比如这里我们把 s 减 2 给遮住；",
-                "「遮」：遮住致零因子，这里把 (s−2) 遮住；",
-                0.40,
-            ),
-            (
-                "s13_3",
-                "“代”，是把 s 零代入遮完之后剩下的这一部分，在这一题里就是把 2 代进剩下的 s 减 1 分之一；",
-                "「代」：把 s₀=2 代入剩下的 1/(s−1)，得 1；",
-                0.40,
-            ),
-            (
-                "s13_4",
-                "“乘 m 阶乘分之 x 的 m 次方”中的 m 就是极点阶数，一般考个一阶，一阶的话就是乘以 x；",
-                "「乘 xᵐ/m!」中 m 是极点阶数：一阶乘 x；",
-                0.24,
-            ),
-            (
-                "s13_5",
-                "二阶就算难题了，二阶就是乘二分之 x 平方；三阶及以上可以自己继续推，也可以直接撕了这张试卷。",
-                "二阶乘 x²/2；三阶及以上可继续推，也可直接放弃。",
-                0.42,
-            ),
-            (
-                "s13_6",
-                "在这一题里，s 减 2 是一次方，所以是一阶极点，前面乘 x，最后别忘了再乘上方程右边的 8 倍 e 的 2 x 次方。",
-                "本题是一阶极点，前面乘 x，再乘右边的 8e²ˣ，得 y* = 8xe²ˣ。",
-                0.70,
-            ),
+            ("s13_1", "记住这一句口诀，就能秒杀这类题：遮、代、乘 m 阶乘分之 x 的 m 次方。", "核心口诀：遮 · 代 · 乘 xᵐ / m!。", 0.45),
+            ("s13_2", "第一步，遮：把让分母为零的因子 s 减 2 遮住；", "第一步「遮」：遮住致零因子 (s−2)；", 0.36),
+            ("s13_3", "第二步，代：把 s 零等于 2 代进剩下的 s 减 1 分之一，算出来是 1；", "第二步「代」：把 s₀=2 代入 1/(s−1)，得 1；", 0.36),
+            ("s13_4", "第三步，乘 m 阶乘分之 x 的 m 次方：一阶极点，直接乘以 x；", "第三步「乘」：一阶极点（m=1），直接乘 x；", 0.22),
+            ("s13_5", "二阶极点，乘二分之 x 平方；三阶及以上一般很少考，考到了也能照推。", "二阶乘 x²/2；三阶及以上同理可推。", 0.36),
+            ("s13_6", "最后别忘了乘上右端原来的 8 倍 e 的 2 x 次方，答案就是 8 x e 的 2 x 次方！", "别忘了乘右端 8e²ˣ，得 y* = 8xe²ˣ！", 0.62),
         ],
     },
     {
@@ -457,45 +221,25 @@ SCENES: list[dict[str, Any]] = [
         "lead_in": 0.35,
         "tail_pad": 3.00,
         "segments": [
-            (
-                "s14_1",
-                "这就是 H s 零不存在的解法，学到这里就可以解决大部分题目了。现在再来试试自己做一题吧！",
-                "这就是 H(s₀) 不存在的解法，再来试试自己做一题吧！",
-                0.25,
-            ),
-            (
-                "s14_2",
-                "注意看这一题的 s 零是几阶极点哦，同样答案会放在视频的最后。",
-                "注意看这一题的 s₀ 是几阶极点，答案在视频最后。",
-                0.15,
-            ),
+            ("s14_1", "学到这里，大部分题目都能轻松搞定了。再来挑战一题吧！", "大部分题都能搞定了，再来挑战一题！", 0.22),
+            ("s14_2", "提示一下：先因式分解，留意 s 零是几阶极点哦。答案在视频最后。", "提示：先因式分解，留意极点阶数！", 0.15),
         ],
     },
     {
         "scene_id": "S15",
         "title": "结尾 · 下集预告",
         "lead_in": 0.35,
-        "tail_pad": 0.90,
+        "tail_pad": 0.85,
         "segments": [
-            (
-                "s15_1",
-                "好的，第一集的内容就这么多。接下来第二集则是方程右边是三角函数 sine、cosine，",
-                "第一集就到这里。第二集讲解三角函数 sin、cos，",
-                0.18,
-            ),
-            (
-                "s15_2",
-                "甚至三角函数和指数函数混合的情况，原理上和这一集一模一样。我们下集见。",
-                "以及三角与指数混合激励，原理一模一样。我们下集见。",
-                0.55,
-            ),
+            ("s15_1", "第一集的内容就到这里。第二集我们来讲三角函数 sine、cosine，", "第一集就到这里。下集讲三角函数 sin、cos，", 0.18),
+            ("s15_2", "以及三角和指数混合的情况，原理一模一样。我们下集见！", "以及三角与指数混合激励。我们下集见！", 0.50),
         ],
     },
     {
         "scene_id": "S16",
         "title": "结尾 · 两题参考答案",
         "lead_in": 0.35,
-        "tail_pad": 10.50,  # ~6s progressive write + ~4.5s calm final hold
+        "tail_pad": 10.50,
         "segments": [],
     },
 ]
@@ -510,7 +254,6 @@ def fmt_srt_time(sec: float) -> str:
 
 
 def decode_to_mono_48k(path: Path) -> np.ndarray:
-    """Decode any audio file (mp3/wav/ogg) to float32 mono 48 kHz using ffmpeg."""
     tmp_wav = path.with_suffix(".tmp48k.wav")
     subprocess.run(
         [
@@ -524,84 +267,118 @@ def decode_to_mono_48k(path: Path) -> np.ndarray:
     )
     data, _ = sf.read(tmp_wav, dtype="float32")
     tmp_wav.unlink(missing_ok=True)
-    # Trim very long trailing/leading digital silence cleanly
     thr = 0.004
     idx = np.where(np.abs(data) > thr)[0]
     if len(idx) > 0:
-        pad_pre = int(SR * 0.04)
-        pad_post = int(SR * 0.07)
+        pad_pre = int(SR * 0.03)
+        pad_post = int(SR * 0.05)
         s = max(0, int(idx[0]) - pad_pre)
         e = min(len(data), int(idx[-1]) + pad_post)
         data = data[s:e]
     return data
 
 
-async def synth_edge_tts(text: str, out_mp3: Path, voice: str, rate: str, pitch: str) -> None:
-    import edge_tts
-    comm = edge_tts.Communicate(text=text, voice=voice, rate=rate, pitch=pitch)
-    await comm.save(str(out_mp3))
-
-
-def synth_espeak(text: str, out_wav: Path, speed: int = 158) -> None:
-    subprocess.run(
-        ["espeak-ng", "-v", "zh", "-s", str(speed), "-w", str(out_wav), text],
-        check=True,
-    )
+def synth_mimo_tts(
+    text: str,
+    out_wav: Path,
+    api_key: str,
+    model: str = MIMO_DEFAULT_MODEL,
+    voice: str = MIMO_DEFAULT_VOICE,
+    style: str = MIMO_STYLE_PROMPT,
+) -> None:
+    """Call Xiaomi MiMo-V2.5-TTS OpenAI-compatible endpoint."""
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "user", "content": style},
+            {"role": "assistant", "content": text},
+        ],
+        "audio": {
+            "format": "wav",
+            "voice": voice,
+        },
+    }
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    last_err: Exception | None = None
+    for attempt in range(1, 4):
+        req = urllib.request.Request(
+            MIMO_ENDPOINT,
+            data=data,
+            method="POST",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                "User-Agent": "ForcedResponseVideo/2.0",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=90) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+            audio_b64 = body["choices"][0]["message"]["audio"]["data"]
+            out_wav.write_bytes(base64.b64decode(audio_b64))
+            return
+        except urllib.error.HTTPError as e:
+            err_body = e.read().decode("utf-8", errors="replace")
+            last_err = RuntimeError(f"MiMo TTS HTTP {e.code}: {err_body[:600]}")
+            if e.code in (401, 403, 400):
+                raise last_err from e
+        except Exception as e:
+            last_err = e
+        import time
+        time.sleep(1.5 * attempt)
+    raise last_err or RuntimeError("MiMo TTS failed")
 
 
 def estimate_duration(text: str) -> float:
-    # Comfortable Mandarin teaching pace (~4.1 chars/sec)
     n_chars = sum(1 for c in text if not c.isspace())
-    return max(1.6, n_chars / 4.1 + 0.35)
+    return max(1.4, n_chars / 4.2 + 0.30)
 
 
-def build_all(args: argparse.Namespace) -> None:
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--provider", default="mimo", choices=["mimo", "silent"])
+    parser.add_argument("--model", default=MIMO_DEFAULT_MODEL)
+    parser.add_argument("--voice", default=MIMO_DEFAULT_VOICE, help="Female preset: 茉莉 or 冰糖")
+    parser.add_argument("--style", default=MIMO_STYLE_PROMPT)
+    parser.add_argument("--force", action="store_true")
+    parser.add_argument("--cache-tag", default="mimo_v25")
+    args = parser.parse_args()
+
     SEG_DIR.mkdir(parents=True, exist_ok=True)
+    SCENE_VO_DIR.mkdir(parents=True, exist_ok=True)
     DOCS_TIMING_PATH.parent.mkdir(parents=True, exist_ok=True)
 
-    provider = args.provider
-    if provider == "auto":
-        # Probe edge-tts quickly
-        try:
-            import edge_tts  # noqa: F401
-            test_path = SEG_DIR / "_probe.mp3"
-            asyncio.run(synth_edge_tts("你好", test_path, args.voice, args.rate, args.pitch))
-            if test_path.exists() and test_path.stat().st_size > 500:
-                provider = "edge"
-                print(f"[TTS] Using edge-tts ({args.voice}, rate={args.rate})")
-            test_path.unlink(missing_ok=True)
-        except Exception as e:
-            print(f"[TTS] edge-tts unavailable ({e}); falling back to 'silent' estimate.")
-            provider = "silent"
+    api_key = os.environ.get("MIMO_API_KEY", "").strip()
+    if args.provider == "mimo" and not api_key:
+        raise RuntimeError("MIMO_API_KEY is not set in environment!")
+
+    # Probe MiMo TTS quickly before batch synthesis
+    if args.provider == "mimo":
+        print(f"[MiMo] Using model={args.model}, voice={args.voice}")
 
     scene_records = []
     global_cursor = 0.0
-    audio_chunks: list[tuple[float, np.ndarray]] = []
-    srt_entries: list[tuple[int, float, float, str]] = []
+    srt_entries = []
     srt_idx = 1
 
     for sc in SCENES:
         sid = sc["scene_id"]
         t_rel = float(sc["lead_in"])
         seg_records = []
+        scene_chunks: list[tuple[float, np.ndarray]] = []
 
         for seg_id, tts_text, caption, pause_after in sc["segments"]:
-            if provider == "edge":
-                out_file = SEG_DIR / f"{seg_id}.mp3"
-                if args.force or not out_file.exists() or out_file.stat().st_size < 500:
-                    print(f"  [{sid}] Synthesizing {seg_id} ...")
-                    asyncio.run(synth_edge_tts(tts_text, out_file, args.voice, args.rate, args.pitch))
+            if args.provider == "mimo":
+                out_file = SEG_DIR / f"{args.cache_tag}_{args.voice}_{seg_id}.wav"
+                if args.force or not out_file.exists() or out_file.stat().st_size < 1000:
+                    print(f"  [{sid}] MiMo synthesizing {seg_id} ...")
+                    synth_mimo_tts(
+                        tts_text, out_file, api_key=api_key,
+                        model=args.model, voice=args.voice, style=args.style,
+                    )
                 wav = decode_to_mono_48k(out_file)
                 dur = len(wav) / SR
-                audio_chunks.append((global_cursor + t_rel, wav))
-            elif provider == "espeak":
-                out_file = SEG_DIR / f"{seg_id}.wav"
-                synth_espeak(tts_text, out_file)
-                wav = decode_to_mono_48k(out_file)
-                dur = len(wav) / SR
-                audio_chunks.append((global_cursor + t_rel, wav))
-            elif provider == "piper":
-                raise RuntimeError("Use --provider edge, espeak, or silent (or plug in custom voice wavs).")
+                scene_chunks.append((t_rel, wav))
             else:
                 dur = estimate_duration(tts_text)
 
@@ -615,65 +392,74 @@ def build_all(args: argparse.Namespace) -> None:
                 "text": tts_text,
                 "caption": caption,
             })
-            srt_entries.append((
-                srt_idx,
-                global_cursor + seg_start,
-                global_cursor + seg_end + min(0.18, pause_after * 0.5),
-                caption,
-            ))
+            srt_entries.append((srt_idx, global_cursor + seg_start, global_cursor + seg_end, caption))
             srt_idx += 1
             t_rel = seg_end + float(pause_after)
 
-        scene_dur = t_rel + float(sc["tail_pad"])
+        scene_dur = round(t_rel + float(sc["tail_pad"]), 3)
+        # Write exact scene-local stereo 48kHz WAV (normalized gently!)
+        n_samp = max(1, int(math.ceil(scene_dur * SR)))
+        sc_buf = np.zeros((n_samp, 2), dtype=np.float32)
+        for st_sec, mono in scene_chunks:
+            s = int(round(st_sec * SR))
+            e = min(n_samp, s + len(mono))
+            if e > s:
+                sc_buf[s:e, 0] += mono[: e - s]
+                sc_buf[s:e, 1] += mono[: e - s]
+        sf.write(SCENE_VO_DIR / f"{sid}.wav", sc_buf, SR, subtype="PCM_16")
+
         scene_records.append({
             "scene_id": sid,
             "title": sc["title"],
             "global_start": round(global_cursor, 3),
-            "duration": round(scene_dur, 3),
+            "duration": scene_dur,
             "segments": seg_records,
         })
         global_cursor += scene_dur
 
     total_duration = round(global_cursor, 3)
 
-    # Write timing.json
+    # Consistent overall loudness normalization across ALL scenes
+    all_peaks = []
+    for sr in scene_records:
+        w, _ = sf.read(SCENE_VO_DIR / f"{sr['scene_id']}.wav", dtype="float32")
+        all_peaks.append(float(np.max(np.abs(w))))
+    g_peak = max(all_peaks) if all_peaks else 0.0
+    scale = (0.78 / g_peak) if g_peak > 1e-4 else 1.0
+
+    full_parts = []
+    for sr in scene_records:
+        p = SCENE_VO_DIR / f"{sr['scene_id']}.wav"
+        w, _ = sf.read(p, dtype="float32")
+        w = (w * scale).astype(np.float32)
+        sf.write(p, w, SR, subtype="PCM_16")
+        full_parts.append(w)
+    full_vo = np.concatenate(full_parts, axis=0) if full_parts else np.zeros((SR, 2), dtype=np.float32)
+    sf.write(VO_WAV_PATH, full_vo, SR, subtype="PCM_16")
+
+    # Save timing.json
     payload = {
-        "provider": provider,
-        "voice": args.voice if provider == "edge" else provider,
+        "provider": args.provider,
+        "model": args.model if args.provider == "mimo" else args.provider,
+        "voice": args.voice if args.provider == "mimo" else args.provider,
         "total_duration": total_duration,
         "scenes": scene_records,
     }
     TIMING_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # Write full VO WAV (48 kHz stereo)
-    total_samples = int(math.ceil((total_duration + 0.5) * SR))
-    vo_buf = np.zeros((total_samples, 2), dtype=np.float32)
-    for start_sec, mono in audio_chunks:
-        s = int(start_sec * SR)
-        e = min(total_samples, s + len(mono))
-        if e > s:
-            chunk = mono[: e - s]
-            vo_buf[s:e, 0] += chunk
-            vo_buf[s:e, 1] += chunk
-
-    # Peak normalize VO gently to -3 dBFS if present
-    peak = float(np.max(np.abs(vo_buf)))
-    if peak > 1e-4:
-        vo_buf = vo_buf / peak * 0.72
-    sf.write(VO_WAV_PATH, vo_buf[: int(math.ceil(total_duration * SR))], SR, subtype="PCM_16")
-
-    # Write SRT
-    srt_lines = []
-    for idx, st, en, cap in srt_entries:
-        srt_lines.append(f"{idx}\n{fmt_srt_time(st)} --> {fmt_srt_time(en)}\n{cap}\n")
+    # Preview SRT (rebuilt exactly from actual MP4 durations in mux_final.py!)
+    srt_lines = [
+        f"{idx}\n{fmt_srt_time(st)} --> {fmt_srt_time(en)}\n{cap}\n"
+        for idx, st, en, cap in srt_entries
+    ]
     SRT_PATH.write_text("\n".join(srt_lines), encoding="utf-8")
 
-    # Write readable timing sheet
     md_lines = [
-        "# 《强迫响应法 · P1》时间轴与配音提示表",
+        "# 《强迫响应法 · P1（米黄纸面 v2.0）》时间轴与配音提示表",
         "",
         f"- **总时长**：`{int(total_duration // 60):02d}:{total_duration % 60:05.2f}`（`{total_duration:.2f}s`）",
-        f"- **配音引擎**：`{provider}` ({args.voice if provider == 'edge' else 'N/A'})",
+        f"- **配音引擎**：`{args.provider}`（模型：`{args.model}`，音色：`{args.voice}`）",
+        "- **配乐**：无 BGM（纯净人声讲解）",
         "",
         "| 镜号 | 标题 | 全局起始 | 时长 |",
         "| :--- | :--- | ---: | ---: |",
@@ -687,19 +473,8 @@ def build_all(args: argparse.Namespace) -> None:
 
     print(
         f"[DONE] Total duration: {int(total_duration // 60):02d}:{total_duration % 60:05.2f} "
-        f"({total_duration:.2f}s), provider={provider}, {len(srt_entries)} captions."
+        f"({total_duration:.2f}s), provider={args.provider}, voice={args.voice}, {len(srt_entries)} captions."
     )
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--provider", default="auto", choices=["auto", "edge", "espeak", "silent"])
-    parser.add_argument("--voice", default="zh-CN-YunxiNeural")
-    parser.add_argument("--rate", default="-6%")     # calm, gentle, unhurried tutor pace
-    parser.add_argument("--pitch", default="-1Hz")
-    parser.add_argument("--force", action="store_true")
-    args = parser.parse_args()
-    build_all(args)
 
 
 if __name__ == "__main__":

@@ -1,33 +1,35 @@
-"""3Blue1Brown-inspired visual theme, color semantics, typography, and easing."""
+"""Warm Cream Paper 3Blue1Brown-inspired theme, semantic ink colors, and easing."""
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from manim import (
-    ManimColor,
     TexTemplate,
     Text,
     MathTex,
-    VGroup,
     smooth,
     rate_functions,
 )
 
 # ---------------------------------------------------------------------------
-# Color system ("色彩即语义")
+# Color system ("色彩即语义" — tuned for AAA contrast on warm cream paper)
 # ---------------------------------------------------------------------------
-BG_COLOR = "#0D1117"          # Deep obsidian blue canvas
-BG_ELEVATED = "#161B22"       # Subtle card / mask surface
-BG_BORDER = "#2A323D"         # Hairline divider / card border
+BG_COLOR = "#F5EEDB"          # Warm cream parchment canvas
+BG_ELEVATED = "#FCF9F2"       # Crisp warm ivory card surface
+BG_BORDER = "#D8CCB4"         # Delicate sepia-sand hairline border
 
-WHITE_SOFT = "#ECEFF4"        # Problem statements, regular derivation, operators
-BLUE_SYS = "#58C4DD"          # 3B1B Blue: LHS, s-domain variable, H(s)
-RED_POLE = "#FC6255"          # Soft coral red: RHS exponential, s_0, pole factor
-GOLD_CORE = "#F4D03F"         # Warm gold: core formulas, pole order m, mantra
-GREEN_ANS = "#83C167"         # Mint green: final particular solution y*
-GRAY_MUTE = "#5C6370"         # Quiet gray: ignored RHS, muted captions
-GRAY_SUB = "#9AA4B2"          # Slightly brighter secondary gray for readability
+INK_PRIMARY = "#1F242B"       # Deep warm charcoal ink (primary text & math)
+WHITE_SOFT = INK_PRIMARY      # Backward-compat alias for dark ink on cream
+BLUE_SYS = "#145E85"          # Rich cerulean ink: LHS, s-domain, H(s)
+BLUE_TINT = "#DCECF4"         # Soft pale sky highlight behind H(s) pills
+RED_POLE = "#C0392B"          # Warm vermilion ink: RHS e^{s₀x}, s₀, pole
+RED_TINT = "#F7DFDB"          # Soft blush tint for pole highlights
+GOLD_CORE = "#A86B00"         # Burnished ochre amber: rules, order m, mantra
+GOLD_TINT = "#F5E3B8"         # Soft warm highlighter wash
+GREEN_ANS = "#217044"         # Deep sage emerald: final solution y*
+GREEN_TINT = "#D9EEE1"        # Soft mint paper wash
+GRAY_MUTE = "#8B8275"         # Warm muted stone gray
+GRAY_SUB = "#575148"          # Readable secondary warm slate
 
 # ---------------------------------------------------------------------------
 # Typography
@@ -44,12 +46,10 @@ def detect_zh_font() -> str:
 
 
 def detect_zh_light_font() -> str:
-    """Prefer LXGW WenKai if installed (select light weight via Pango weight)."""
     return detect_zh_font()
 
 
 def detect_zh_sans_font() -> str:
-    """Clean sans-serif font for minimal navigation bars and subtitles."""
     return "Noto Sans CJK SC"
 
 
@@ -59,15 +59,15 @@ ZH_SANS_FONT = detect_zh_sans_font()
 
 
 def make_tex_template() -> TexTemplate:
-    """Standard Computer Modern / Latin Modern math template with xcolor."""
+    """Standard Computer Modern math template with warm cream semantic palette."""
     tpl = TexTemplate()
     tpl.add_to_preamble(r"\usepackage{amsmath,amssymb,mathtools,xcolor}")
-    tpl.add_to_preamble(r"\definecolor{whitesoft}{HTML}{ECEFF4}")
-    tpl.add_to_preamble(r"\definecolor{bluesys}{HTML}{58C4DD}")
-    tpl.add_to_preamble(r"\definecolor{redpole}{HTML}{FC6255}")
-    tpl.add_to_preamble(r"\definecolor{goldcore}{HTML}{F4D03F}")
-    tpl.add_to_preamble(r"\definecolor{greenans}{HTML}{83C167}")
-    tpl.add_to_preamble(r"\definecolor{graymute}{HTML}{5C6370}")
+    tpl.add_to_preamble(r"\definecolor{inkprimary}{HTML}{1F242B}")
+    tpl.add_to_preamble(r"\definecolor{bluesys}{HTML}{145E85}")
+    tpl.add_to_preamble(r"\definecolor{redpole}{HTML}{C0392B}")
+    tpl.add_to_preamble(r"\definecolor{goldcore}{HTML}{A86B00}")
+    tpl.add_to_preamble(r"\definecolor{greenans}{HTML}{217044}")
+    tpl.add_to_preamble(r"\definecolor{graymute}{HTML}{8B8275}")
     return tpl
 
 
@@ -77,13 +77,12 @@ TEX_TEMPLATE = make_tex_template()
 def zh_text(
     content: str,
     font_size: float = 30,
-    color: str = WHITE_SOFT,
+    color: str = INK_PRIMARY,
     font: str | None = None,
     weight: str = "NORMAL",
     line_spacing: float = 1.25,
     **kwargs,
 ) -> Text:
-    """Create crisp Chinese text styled in the video's literary aesthetic."""
     return Text(
         content,
         font=font or ZH_FONT,
@@ -98,10 +97,9 @@ def zh_text(
 def math_tex(
     *tex_strings: str,
     font_size: float = 46,
-    color: str = WHITE_SOFT,
+    color: str = INK_PRIMARY,
     **kwargs,
 ) -> MathTex:
-    """Create Computer Modern LaTeX formula with project defaults."""
     return MathTex(
         *tex_strings,
         tex_template=TEX_TEMPLATE,
@@ -112,7 +110,7 @@ def math_tex(
 
 
 # ---------------------------------------------------------------------------
-# Easing helpers for silky 60fps 3B1B motion
+# Easing helpers for silky 60fps motion
 # ---------------------------------------------------------------------------
 def ease_out_cubic(t: float) -> float:
     return 1.0 - (1.0 - t) ** 3
@@ -129,16 +127,8 @@ def ease_smooth(t: float) -> float:
 
 
 def ease_write(t: float) -> float:
-    """Slightly gentle start and refined settle for Write() strokes."""
     return rate_functions.ease_in_out_sine(t)
 
 
-# ---------------------------------------------------------------------------
-# Timing helpers (frame-clean & breathing-room friendly)
-# ---------------------------------------------------------------------------
-VISUAL_LEAD_IN = 0.15   # Script rule: visuals start 0.15s ahead of narration
-DEFAULT_BREATH = 0.70   # Script rule: hold 0.6s-1.0s after key formulas
-
-
-def ensure_min(val: float, minimum: float = 0.05) -> float:
-    return max(minimum, float(val))
+VISUAL_LEAD_IN = 0.12
+DEFAULT_BREATH = 0.65

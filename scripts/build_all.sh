@@ -1,23 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# One-command reproducible AGPL-3.0 build pipeline for
-# 《强迫响应法 · P1》 (3Blue1Brown Aesthetic, 1080p 60fps)
+# One-command reproducible AGPL-3.0 build pipeline (v2.0 Warm Cream Paper)
+# 《强迫响应法 · P1》 — Xiaomi MiMo-V2.5-TTS female voice, NO BGM, 1080p 60fps
 
 QUALITY="${1:-high}"
-WORKERS="${2:-3}"
-TTS_PROVIDER="${TTS_PROVIDER:-auto}"
+WORKERS="${2:-4}"
+MIMO_VOICE="${MIMO_VOICE:-茉莉}"
 
-echo "=== [1/4] Synthesizing narration, exact timing, and SRT ==="
-python3 scripts/build_audio.py --provider "${TTS_PROVIDER}"
+echo "=== [1/3] Synthesizing MiMo-V2.5-TTS female narration (${MIMO_VOICE}) ==="
+python3 scripts/build_audio.py --provider mimo --voice "${MIMO_VOICE}"
 
-echo "=== [2/4] Composing original ambient felt-piano BGM & ticks ==="
-python3 scripts/build_bgm.py
-
-echo "=== [3/4] Rendering cover & all 16 Manim scenes (${QUALITY}, ${WORKERS} workers) ==="
+echo "=== [2/3] Rendering warm-cream cover & all 16 Manim scenes (${QUALITY}, ${WORKERS} workers) ==="
 python3 scripts/render_video.py --quality "${QUALITY}" --workers "${WORKERS}"
 
-echo "=== [4/4] Mixing final videos (master + dubbing kit) ==="
+echo "=== [3/3] Zero-drift audio/subtitle muxing (46px captions, NO BGM) ==="
 python3 scripts/mux_final.py
 
 echo "=== BUILD COMPLETE ==="
