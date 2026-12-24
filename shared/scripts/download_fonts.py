@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download open-source LXGW WenKai (SIL OFL-1.1) fonts for refined Chinese typography."""
+"""Download open-source LXGW WenKai (SIL OFL-1.1) fonts into shared/assets/fonts/."""
 
 from __future__ import annotations
 
@@ -8,8 +8,7 @@ import subprocess
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-FONT_DIR = ROOT / "assets" / "fonts"
+FONT_DIR = Path(__file__).resolve().parents[1] / "assets" / "fonts"
 USER_FONT_DIR = Path.home() / ".local" / "share" / "fonts"
 
 
@@ -19,7 +18,7 @@ def main() -> None:
 
     wanted = {"LXGWWenKai-Regular.ttf", "LXGWWenKai-Light.ttf"}
     if all((FONT_DIR / w).exists() for w in wanted):
-        print("LXGW WenKai fonts already present.")
+        print("LXGW WenKai fonts already present in shared/assets/fonts/.")
         return
 
     req = urllib.request.Request(

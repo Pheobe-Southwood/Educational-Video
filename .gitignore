@@ -1,7 +1,10 @@
-# Build outputs and caches
+# Build artifacts, rendered outputs, and caches (works at any episode depth)
+**/build/
+**/output/
+**/media/
 build/
-media/
 output/
+media/
 __pycache__/
 *.py[cod]
 *$py.class
@@ -11,4 +14,4 @@ venv/
 .DS_Store
 *.log
 *.tmp
-assets/fonts/*.ttf
+shared/assets/fonts/*.ttf

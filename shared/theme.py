@@ -34,8 +34,8 @@ GRAY_SUB = "#575148"          # Readable secondary warm slate
 # ---------------------------------------------------------------------------
 # Typography
 # ---------------------------------------------------------------------------
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-FONT_DIR = PROJECT_ROOT / "assets" / "fonts"
+SHARED_ROOT = Path(__file__).resolve().parent
+FONT_DIR = SHARED_ROOT / "assets" / "fonts"
 
 
 def detect_zh_font() -> str:

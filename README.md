@@ -1,42 +1,77 @@
-# 强迫响应法 · P1（v3.0 米黄纸面 · 元气二次元女声版）
+# Educational-Video（AGPL-3.0 开源教学视频工作室）
 
-> **微分算子法上位替代 · 用两句话轻松求解大部分二阶常系数非齐次微分方程**
+> **暖米黄宣纸质感 · 3Blue1Brown 风格 · 小米 MiMo-V2.5-TTS 元气女声 · 逐字无底框零漂移字幕**
 
-本仓库包含《强迫响应法 · P1》**v3.0 元气二次元版**的完整 Manim 源码、小米最新 **MiMo-V2.5-TTS（`mimo-v2.5-tts` · `冰糖` 音色）** 配音脚本、100% 逐字对应无底框字幕管线、封面源码与一键复现流程，基于 **GNU Affero General Public License v3.0（AGPL-3.0-only）** 完全开源。
+本仓库采用**多学科 / 多系列 / 多分集**的模块化 Monorepo 结构，所有课程共用 `shared/` 视觉组件、宣纸背景、配音与零漂移封装流水线，全套代码与渲染成品基于 **GNU Affero General Public License v3.0（AGPL-3.0-only）** 完全开源。
 
-![封面预览](assets/cover_preview.png)
-
-![关键分镜与无底框字幕预览](assets/scenes_preview.png)
-
-> **直接下载 v3.0 成品（1080p 60fps · `04:43` · 元气二次元女声 · 无 BGM · 无底框逐字字幕）**：
-> 前往 [`rendered-media` 分支](https://github.com/Pheobe-Southwood/Educational-Video/tree/rendered-media) 直接下载：
-> - [成片版（冰糖元气女声 + 无底框墨色逐字字幕，20.9 MB）](https://github.com/Pheobe-Southwood/Educational-Video/raw/rendered-media/forced_response_p1_1080p60.mp4)
-> - [纯净软字幕版（无硬字幕、内置中文软字幕轨，20.7 MB）](https://github.com/Pheobe-Southwood/Educational-Video/raw/rendered-media/forced_response_p1_1080p60_softsub.mp4)
-> - [1920×1080 米黄纸面封面图](https://github.com/Pheobe-Southwood/Educational-Video/raw/rendered-media/forced_response_p1_cover.png) · [独立零漂移 SRT 字幕](https://github.com/Pheobe-Southwood/Educational-Video/raw/rendered-media/forced_response_p1.srt)
+- **统一制作与美学规范**：请先阅读 [docs/DESIGN_SPEC.md](docs/DESIGN_SPEC.md)（已定稿，后续所有视频与学科统一遵循）。
 
 ---
 
-## v3.0 更新亮点
+## 目录结构
 
-- **字幕与文案 100% 逐字对应**：彻底取消此前的意译精简，全部 62 句短字幕与口播逐字绑定（仅数学符号写为清晰 Unicode），并继续从真实 `ffprobe` 时长生成零漂移时间轴（累计漂移 `0.000s`）。
-- **取消灰色底框**：字幕改为 `BorderStyle=1` 纯净深炭墨色粗体（`#1F242B`）+ 极细米黄描边晕圈，如同印在宣纸上的印刷字般干净通透。
-- **元气二次元女声 + 整体提速**：切换至 `mimo-v2.5-tts` 预置明亮少女音色 **`冰糖`**（`(活泼 清亮 甜美)` + 二次元学姐口吻指导），叠加保音高 `atempo=1.10`、紧凑句间停顿，并将场景动画时长同步压缩至 `0.76x`，全片从 `06:47` 提速至明快流畅的 **`04:43`**。
-- **无 BGM**：纯净人声讲解，清晰不抢戏。
+```text
+Educational-Video/
+├── LICENSE                       # GNU AGPL-3.0-only
+├── README.md                     # 仓库总览与课程目录
+├── pyproject.toml
+├── requirements.txt
+├── docs/
+│   └── DESIGN_SPEC.md            # 全系列统一制作与美学规范（色彩/字体/配音/字幕/动画/目录）
+├── shared/                       # 跨学科、跨剧集共享核心库 & 通用 CLI 流水线
+│   ├── theme.py                  # 暖米黄宣纸配色、字体与缓动
+│   ├── backdrop.py               # 零色带宣纸径向渐变背景
+│   ├── components.py             # 导航栏、标签、法则卡、荧光笔、遮罩、步骤条、极点图
+│   ├── sync_scene.py             # BaseSyncedScene（零漂移时钟 + 动画节奏缩放）
+│   ├── timing.py                 # 分集时间轴读取器
+│   ├── pipeline.py               # 通用入口：audio / render / mux / all
+│   └── scripts/
+│       └── download_fonts.py     # 下载霞鹜文楷（SIL OFL-1.1）
+└── courses/
+    └── mathematics/              # 学科：数学（未来可新增 physics / signal_systems / cs ...）
+        └── ode_forced_response/  # 系列：微分方程 · 强迫响应法
+            └── p01_exponential_and_pole/
+```
 
-## 一键复现
+---
+
+## 课程列表
+
+| 学科 | 系列 | 分集 | 规格 | 状态与下载 |
+| :--- | :--- | :--- | :--- | :--- |
+| 数学 | 强迫响应法求解微分方程 | [P1 · 指数激励与极点](courses/mathematics/ode_forced_response/p01_exponential_and_pole/README.md) | `1080p60` · `05:41` · 无 BGM | [v3.1.0 下载](https://github.com/Pheobe-Southwood/Educational-Video/releases/tag/v3.1.0) |
+
+---
+
+## 快速开始（构建任意分集 / 新增视频）
+
+### 1. 环境准备
 
 ```bash
 pip install -r requirements.txt
-python3 scripts/download_fonts.py          # 下载霞鹜文楷（SIL OFL-1.1）
-export MIMO_API_KEY="your_mimo_api_key"    # 从小米 MiMo 平台获取
-bash scripts/build_all.sh high 4           # 合成冰糖女声 + 渲染 1080p60 + 无底框零漂移封装
+python3 shared/scripts/download_fonts.py     # 下载霞鹜文楷（SIL OFL-1.1）
+export MIMO_API_KEY="your_mimo_api_key"      # 从小米 MiMo 平台获取
 ```
 
-完整时间轴见 [docs/timing_sheet.md](docs/timing_sheet.md)，原始脚本见 [docs/script.md](docs/script.md)。
+### 2. 一键构建指定分集
+
+```bash
+# 方式 A：调用通用流水线
+python3 -m shared.pipeline all courses/mathematics/ode_forced_response/p01_exponential_and_pole --quality high --workers 4
+
+# 方式 B：直接运行分集目录内的 build.sh
+bash courses/mathematics/ode_forced_response/p01_exponential_and_pole/build.sh
+```
+
+### 3. 新增下一集或新学科
+
+1. 在 `courses/<subject>/<series>/` 下新建 `pXX_<slug>/`（可复制 `p01_exponential_and_pole/` 结构）。
+2. 编写该集的 `narration.py`（逐字对应字幕）、`cover.py` 与 `scenes/*.py`（直接 `from shared...`）。
+3. 参照 [docs/DESIGN_SPEC.md](docs/DESIGN_SPEC.md) 完成视觉抽检，运行 `python3 -m shared.pipeline all <episode_dir>` 即可输出 `1080p60` 成片。
 
 ---
 
 ## 开源协议与署名
 
-- 项目源码、脚本与成品基于 **GNU AGPL-3.0-only** 开源，详见 [LICENSE](LICENSE)。
-- 数学排版使用 Computer Modern（LPPL），中文默认字体 **霞鹜文楷 / LXGW WenKai**（SIL OFL-1.1）与 **Noto Sans CJK SC**（SIL OFL-1.1），渲染引擎为 **Manim Community Edition**（MIT）。
+- 项目源码、共享框架与视频成品均采用 **GNU AGPL-3.0-only** 开源，完整条款见 [LICENSE](LICENSE)。
+- 数学公式排版使用 **Computer Modern**（LPPL），中文默认字体 **霞鹜文楷 / LXGW WenKai**（SIL OFL-1.1）与 **Noto Sans CJK SC**（SIL OFL-1.1），渲染引擎为 **Manim Community Edition**（MIT）。

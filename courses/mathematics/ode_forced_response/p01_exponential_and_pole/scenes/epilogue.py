@@ -13,7 +13,7 @@ from manim import (
     LEFT,
     RIGHT,
 )
-from forced_response.theme import (
+from shared.theme import (
     BG_BORDER,
     INK_PRIMARY,
     BLUE_SYS,
@@ -28,13 +28,13 @@ from forced_response.theme import (
     math_tex,
     ease_write,
 )
-from forced_response.components import (
+from shared.components import (
     make_section_tag,
     make_minimal_card,
     make_highlight_box,
     gentle_underline,
 )
-from forced_response.scenes.base import BaseSyncedScene
+from shared.sync_scene import BaseSyncedScene
 
 
 class S15_Teaser(BaseSyncedScene):

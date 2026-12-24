@@ -16,8 +16,8 @@ from manim import (
     RIGHT,
     ORIGIN,
 )
-from forced_response.backdrop import ensure_bg_vignette
-from forced_response.theme import (
+from shared.backdrop import ensure_bg_vignette
+from shared.theme import (
     BG_COLOR,
     BG_ELEVATED,
     BG_BORDER,

@@ -15,7 +15,7 @@ from manim import (
     RIGHT,
     ORIGIN,
 )
-from forced_response.theme import (
+from shared.theme import (
     BG_ELEVATED,
     BG_BORDER,
     INK_PRIMARY,
@@ -35,8 +35,8 @@ from forced_response.theme import (
     ease_smooth,
     ease_write,
 )
-from forced_response.components import gentle_underline, make_marker_wash
-from forced_response.scenes.base import BaseSyncedScene
+from shared.components import gentle_underline, make_marker_wash
+from shared.sync_scene import BaseSyncedScene
 
 
 class S01_Intro(BaseSyncedScene):

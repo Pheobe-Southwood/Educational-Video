@@ -21,7 +21,7 @@ from manim import (
     RIGHT,
     ORIGIN,
 )
-from forced_response.theme import (
+from shared.theme import (
     BG_ELEVATED,
     BG_BORDER,
     INK_PRIMARY,
@@ -44,14 +44,14 @@ from forced_response.theme import (
     ease_smooth,
     ease_write,
 )
-from forced_response.components import (
+from shared.components import (
     make_nav_bar,
     make_section_tag,
     make_highlight_box,
     make_marker_wash,
     make_thin_progress_bar,
 )
-from forced_response.scenes.base import BaseSyncedScene
+from shared.sync_scene import BaseSyncedScene
 
 
 class S03_Concept(BaseSyncedScene):
