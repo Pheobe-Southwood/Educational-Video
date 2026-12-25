@@ -30,7 +30,8 @@ Educational-Video/
 └── courses/
     └── mathematics/              # 学科：数学（未来可新增 physics / signal_systems / cs ...）
         └── ode_forced_response/  # 系列：微分方程 · 强迫响应法
-            └── p01_exponential_and_pole/
+            ├── p01_exponential_and_pole/
+            └── p02_trig_and_mixed/
 ```
 
 ---
@@ -40,6 +41,7 @@ Educational-Video/
 | 学科 | 系列 | 分集 | 规格 | 状态与下载 |
 | :--- | :--- | :--- | :--- | :--- |
 | 数学 | 强迫响应法求解微分方程 | [P1 · 指数激励与极点](courses/mathematics/ode_forced_response/p01_exponential_and_pole/README.md) | `1080p60` · `05:41` · 无 BGM | [v3.1.0 下载](https://github.com/Pheobe-Southwood/Educational-Video/releases/tag/v3.1.0) |
+| 数学 | 强迫响应法求解微分方程 | [P2 · 三角函数与混合激励](courses/mathematics/ode_forced_response/p02_trig_and_mixed/README.md) | `1080p60` · `08:45` · 无 BGM | [`rendered-media` 下载](https://github.com/Pheobe-Southwood/Educational-Video/tree/rendered-media) |
 
 ---
 
