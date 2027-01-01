@@ -8,11 +8,11 @@
 
 ---
 
-## v3.1 定稿下载（`1920×1080` · `60fps` · `09:59` · 无 BGM）
+## v3.1 定稿下载（`1920×1080` · `60fps` · `09:51` · 无 BGM）
 
 前往 [`rendered-media` 分支](https://github.com/Pheobe-Southwood/Educational-Video/tree/rendered-media) 直接下载：
-- [forced_response_p3_1080p60.mp4](https://github.com/Pheobe-Southwood/Educational-Video/raw/rendered-media/forced_response_p3_1080p60.mp4)（**成片版 · 44.5 MB**：`mimo-v2.5-tts` `冰糖` 女声 `0.96x` + 无底框墨色逐字字幕）
-- [forced_response_p3_1080p60_softsub.mp4](https://github.com/Pheobe-Southwood/Educational-Video/raw/rendered-media/forced_response_p3_1080p60_softsub.mp4)（**纯净软字幕版 · 37.0 MB**：无硬字幕 + 内置中文软字幕轨）
+- [forced_response_p3_1080p60.mp4](https://github.com/Pheobe-Southwood/Educational-Video/raw/rendered-media/forced_response_p3_1080p60.mp4)（**成片版 · 43.8 MB**：`mimo-v2.5-tts` `冰糖` 女声 `0.96x` + 无底框墨色逐字字幕）
+- [forced_response_p3_1080p60_softsub.mp4](https://github.com/Pheobe-Southwood/Educational-Video/raw/rendered-media/forced_response_p3_1080p60_softsub.mp4)（**纯净软字幕版 · 36.4 MB**：无硬字幕 + 内置中文软字幕轨）
 - [forced_response_p3_cover.png](https://github.com/Pheobe-Southwood/Educational-Video/raw/rendered-media/forced_response_p3_cover.png)（1920×1080 封面图）
 - [forced_response_p3.srt](https://github.com/Pheobe-Southwood/Educational-Video/raw/rendered-media/forced_response_p3.srt)（独立零漂移逐字字幕）
 
